@@ -1,13 +1,10 @@
-# model/PSFusion_net.py
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from einops import rearrange
 import numbers
 
-# --------------------------
-# Helper / Norm / Utils
-# --------------------------
+
 def to_3d(x):
     return rearrange(x, "b c h w -> b (h w) c")
 
@@ -53,9 +50,7 @@ class LayerNorm(nn.Module):
         h, w = x.shape[-2:]
         return to_4d(self.body(to_3d(x)), h, w)
 
-# --------------------------
-# Ghost Module (light conv)
-# --------------------------
+
 class GhostModule(nn.Module):
     """A simple GhostModule implementation"""
     def __init__(self, inp, out, kernel_size=1, ratio=2, dw_size=3, stride=1, relu=True):
@@ -104,15 +99,8 @@ class GhostBottleneck(nn.Module):
         else:
             return x
 
-# ====== 将你的原有 LocalWindowAttention / EfficientAttention 整段替换为下面实现 ======
 import torch.nn.functional as F
 class LocalWindowAttention(nn.Module):
-    """
-    Local window attention with automatic padding.
-    - 将输入 pad 到能被 window_size 整除（右/下方向填充），
-      在每个 window 内做多头注意力，最后裁回原始 H,W。
-    - 使用反射填充（reflect）以减小边界伪影。
-    """
     def __init__(self, dim, num_heads=4, window_size=8):
         super(LocalWindowAttention, self).__init__()
         assert dim % num_heads == 0, "dim must be divisible by num_heads"
@@ -183,13 +171,7 @@ class LocalWindowAttention(nn.Module):
             out = out[:, :, :H, :W]
 
         return out
-# ====== 替换结束 ======
 
-
-
-# --------------------------
-# FeedForward (light)
-# --------------------------
 class LightFFN(nn.Module):
     def __init__(self, dim, expansion=2, bias=False):
         super(LightFFN, self).__init__()
@@ -205,9 +187,6 @@ class LightFFN(nn.Module):
         x = self.project_out(x)
         return x
 
-# --------------------------
-# Light Block (Norm + EfficientAttention + FFN)
-# --------------------------
 class LightBlock(nn.Module):
     def __init__(self, dim, num_heads=4, ffn_expansion=2.0, layer_norm_type="WithBias", downsample_kv=2):
         super(LightBlock, self).__init__()
@@ -220,9 +199,7 @@ class LightBlock(nn.Module):
         x = x + self.ffn(self.norm2(x))
         return x
 
-# --------------------------
-# BaseSemanticEncoder (light variant using Ghost + EfficientAttention)
-# --------------------------
+
 class SemanticFeatureEncoder(nn.Module):
     def __init__(self, dim=64, num_heads=4, ffn_expansion_factor=2.0, qkv_bias=False):
         super(SemanticFeatureEncoder, self).__init__()
@@ -257,9 +234,7 @@ class SemanticFeatureEncoder(nn.Module):
         x = x * gate
         return x
 
-# --------------------------
-# ProgressiveDetailEncoder (light)
-# --------------------------
+
 class ProgressiveTextureEncoder(nn.Module):
     def __init__(self, num_layers=2, dim=64):
         super(ProgressiveTextureEncoder, self).__init__()
@@ -287,9 +262,7 @@ class ProgressiveTextureEncoder(nn.Module):
         out = self.fusion(out)
         return out
 
-# --------------------------
-# OverlapPatchEmbed (kept simple)
-# --------------------------
+
 class OverlapPatchEmbed(nn.Module):
     def __init__(self, in_c=1, embed_dim=64, bias=False):
         super(OverlapPatchEmbed, self).__init__()
@@ -297,9 +270,7 @@ class OverlapPatchEmbed(nn.Module):
     def forward(self, x):
         return self.proj(x)
 
-# --------------------------
-# DualBranchContextEncoder (light)
-# --------------------------
+
 class DualStreamContextEncoder(nn.Module):
     def __init__(self, inp_channels=1, out_channels=1, dim=64, num_blocks=2, heads=4, ffn_expansion_factor=2, bias=False, LayerNorm_type="WithBias"):
         super(DualStreamContextEncoder, self).__init__()
@@ -328,9 +299,7 @@ class DualStreamContextEncoder(nn.Module):
         detail_feature = self.detailFeature(out_enc_level1)
         return base_feature, detail_feature, out_enc_level1
 
-# --------------------------
-# DualBranchContextDecoder (light)
-# --------------------------
+
 class DualStreamContextDecoder(nn.Module):
     def __init__(self, inp_channels=1, out_channels=1, dim=64, num_blocks=2, heads=4, ffn_expansion_factor=2, bias=False, LayerNorm_type="WithBias"):
         super(DualStreamContextDecoder, self).__init__()
@@ -360,9 +329,7 @@ class DualStreamContextDecoder(nn.Module):
             out_enc_level1 = self.output(out_enc_level1)
         return self.sigmoid(out_enc_level1), out_enc_level0
 
-# --------------------------
-# Exports for train.py compatibility
-# --------------------------
+
 __all__ = [
     "SemanticFeatureEncoder",
     "ProgressiveTextureEncoder",
